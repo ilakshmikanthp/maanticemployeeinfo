@@ -1,13 +1,25 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 
+import { useLoading } from "@/components/LoadingProvider";
+import { MultiChipSelect, type ChipOption } from "@/components/MultiChipSelect";
 import type { ReportFilters } from "@/lib/types";
+
+interface SprintOption {
+  id: number;
+  name: string;
+  start: string;
+  end: string;
+  state: string;
+  projectKeys: string[];
+}
 
 interface FilterOptions {
   projects: { key: string; name: string }[];
   vendors: string[];
   resources: { email: string; name: string; project: string | null; vendor: string | null }[];
+  sprints: SprintOption[];
 }
 
 interface FilterFormProps {
@@ -17,27 +29,37 @@ interface FilterFormProps {
 
 const DEFAULT_START = "2026-06-25";
 const DEFAULT_END = "2026-07-23";
-const DEFAULT_SPRINTS = "236621,245072,245193,241936";
+const DEFAULT_VENDOR = process.env.NEXT_PUBLIC_DEFAULT_VENDOR ?? "";
 
-function readMultiSelect(select: HTMLSelectElement): string[] {
-  return Array.from(select.selectedOptions).map((o) => o.value);
+// A sprint is "active" for the window when its date range overlaps [start, end].
+function overlaps(sprint: SprintOption, start: string, end: string): boolean {
+  if (!sprint.start || !sprint.end) {
+    return true;
+  }
+  if (start && sprint.end < start) {
+    return false;
+  }
+  if (end && sprint.start > end) {
+    return false;
+  }
+  return true;
 }
 
 export function FilterForm({ onSubmit, loading }: FilterFormProps): React.JSX.Element {
+  const { apiFetch } = useLoading();
   const [options, setOptions] = useState<FilterOptions | null>(null);
   const [optionsError, setOptionsError] = useState<string | null>(null);
 
   const [start, setStart] = useState(DEFAULT_START);
   const [end, setEnd] = useState(DEFAULT_END);
-  const [sprintIds, setSprintIds] = useState(DEFAULT_SPRINTS);
+  const [sprintIds, setSprintIds] = useState<string[]>([]);
   const [projectKeys, setProjectKeys] = useState<string[]>([]);
-  const [vendors, setVendors] = useState<string[]>([]);
+  const [vendor, setVendor] = useState<string>("");
   const [emails, setEmails] = useState("");
-  const [includeQmetry, setIncludeQmetry] = useState(false);
 
   useEffect(() => {
     let active = true;
-    fetch("/api/filters")
+    apiFetch("/api/filters")
       .then(async (res) => {
         if (!res.ok) {
           throw new Error(`Filters request failed (${res.status})`);
@@ -47,6 +69,14 @@ export function FilterForm({ onSubmit, loading }: FilterFormProps): React.JSX.El
       .then((data) => {
         if (active) {
           setOptions(data);
+          if (DEFAULT_VENDOR) {
+            const match = data.vendors.find(
+              (v) => v.toLowerCase() === DEFAULT_VENDOR.toLowerCase()
+            );
+            if (match) {
+              setVendor(match);
+            }
+          }
         }
       })
       .catch((err: unknown) => {
@@ -57,32 +87,61 @@ export function FilterForm({ onSubmit, loading }: FilterFormProps): React.JSX.El
     return () => {
       active = false;
     };
-  }, []);
+  }, [apiFetch]);
 
   const handleSubmit = (event: React.FormEvent): void => {
     event.preventDefault();
     onSubmit({
       start,
       end,
-      sprintIds: sprintIds
-        .split(",")
-        .map((s) => s.trim())
-        .filter(Boolean),
+      sprintIds,
       projectKeys,
-      vendors,
+      vendors: vendor ? [vendor] : [],
       emails: emails
         .split(/[\s,;]+/)
         .map((e) => e.trim())
-        .filter(Boolean),
-      includeQmetry
+        .filter(Boolean)
     });
   };
+
+  const activeSprints = useMemo(() => {
+    const list = (options?.sprints ?? []).filter((s) => overlaps(s, start, end));
+    return list.sort((a, b) => {
+      if (a.start !== b.start) {
+        return a.start < b.start ? 1 : -1;
+      }
+      return a.name.localeCompare(b.name);
+    });
+  }, [options, start, end]);
+
+  const projectOptions: ChipOption[] = useMemo(
+    () =>
+      (options?.projects ?? []).map((p) => ({
+        value: p.key,
+        label: p.key,
+        hint: p.name
+      })),
+    [options]
+  );
+
+  const sprintOptions: ChipOption[] = useMemo(
+    () =>
+      activeSprints.map((s) => ({
+        value: String(s.id),
+        label: s.name,
+        hint: `${s.projectKeys.join(", ")}${
+          s.projectKeys.length > 0 ? " · " : ""
+        }${s.start} → ${s.end}`
+      })),
+    [activeSprints]
+  );
 
   return (
     <form className="panel" onSubmit={handleSubmit}>
       <h2>Report Filters</h2>
       {optionsError && <div className="banner warn">Filter options: {optionsError}</div>}
-      <div className="filter-grid">
+
+      <div className="filter-row">
         <div className="field">
           <label htmlFor="start">Start date</label>
           <input
@@ -104,38 +163,9 @@ export function FilterForm({ onSubmit, loading }: FilterFormProps): React.JSX.El
           />
         </div>
         <div className="field">
-          <label htmlFor="sprints">Sprint IDs (comma-separated)</label>
-          <input
-            id="sprints"
-            type="text"
-            value={sprintIds}
-            onChange={(e) => setSprintIds(e.target.value)}
-            placeholder="236621,245072"
-          />
-        </div>
-        <div className="field">
-          <label htmlFor="projects">Projects (multi-select)</label>
-          <select
-            id="projects"
-            multiple
-            value={projectKeys}
-            onChange={(e) => setProjectKeys(readMultiSelect(e.target))}
-          >
-            {(options?.projects ?? []).map((p) => (
-              <option key={p.key} value={p.key}>
-                {p.key} — {p.name}
-              </option>
-            ))}
-          </select>
-        </div>
-        <div className="field">
-          <label htmlFor="vendors">Vendors (multi-select)</label>
-          <select
-            id="vendors"
-            multiple
-            value={vendors}
-            onChange={(e) => setVendors(readMultiSelect(e.target))}
-          >
+          <label htmlFor="vendor">Vendor</label>
+          <select id="vendor" value={vendor} onChange={(e) => setVendor(e.target.value)}>
+            <option value="">All vendors</option>
             {(options?.vendors ?? []).map((v) => (
               <option key={v} value={v}>
                 {v}
@@ -143,25 +173,40 @@ export function FilterForm({ onSubmit, loading }: FilterFormProps): React.JSX.El
             ))}
           </select>
         </div>
-        <div className="field">
-          <label htmlFor="emails">Specific resources (emails, optional)</label>
-          <textarea
-            id="emails"
-            value={emails}
-            onChange={(e) => setEmails(e.target.value)}
-            placeholder="one or more emails, comma or newline separated"
-          />
-        </div>
       </div>
-      <div className="checkbox-row" style={{ marginTop: 14 }}>
-        <input
-          id="qmetry"
-          type="checkbox"
-          checked={includeQmetry}
-          onChange={(e) => setIncludeQmetry(e.target.checked)}
+
+      <div className="field" style={{ marginTop: 14 }}>
+        <label>Projects (multi-select)</label>
+        <MultiChipSelect
+          options={projectOptions}
+          selected={projectKeys}
+          onChange={setProjectKeys}
+          placeholder="Search and select projects…"
+          emptyText="No matching projects"
         />
-        <label htmlFor="qmetry">Include QMetry cache lookup (QA test metrics)</label>
       </div>
+
+      <div className="field" style={{ marginTop: 14 }}>
+        <label>Sprints (active in date range)</label>
+        <MultiChipSelect
+          options={sprintOptions}
+          selected={sprintIds}
+          onChange={setSprintIds}
+          placeholder="Search and select sprints…"
+          emptyText="No sprints active in the selected date range"
+        />
+      </div>
+
+      <div className="field" style={{ marginTop: 14 }}>
+        <label htmlFor="emails">Specific resources (emails, optional)</label>
+        <textarea
+          id="emails"
+          value={emails}
+          onChange={(e) => setEmails(e.target.value)}
+          placeholder="one or more emails, comma or newline separated"
+        />
+      </div>
+
       <div className="actions">
         <button type="submit" disabled={loading}>
           {loading ? "Generating…" : "Generate Report"}

@@ -1,14 +1,14 @@
 import { NextResponse } from "next/server";
 
-import { fetchUsers } from "@/lib/dataSources";
+import { fetchSprints, fetchUsers } from "@/lib/dataSources";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
 
-// Supplies dropdown options for the filter form (projects, vendors, resources).
+// Supplies dropdown options for the filter form (projects, vendors, resources, sprints).
 export async function GET(): Promise<NextResponse> {
   try {
-    const users = await fetchUsers();
+    const [users, sprintsRes] = await Promise.all([fetchUsers(), fetchSprints()]);
 
     const projects = Array.isArray(users.projects)
       ? users.projects
@@ -36,7 +36,40 @@ export async function GET(): Promise<NextResponse> {
       }))
       .sort((a, b) => a.name.localeCompare(b.name));
 
-    return NextResponse.json({ projects, vendors, resources });
+    const sprints = Array.isArray(sprintsRes.sprints)
+      ? Array.from(
+          sprintsRes.sprints
+            .filter((s) => Boolean(s?.jira_sprint_id))
+            .reduce((map, s) => {
+              const existing = map.get(s.jira_sprint_id);
+              if (existing) {
+                if (s.project_key && !existing.projectKeys.includes(s.project_key)) {
+                  existing.projectKeys.push(s.project_key);
+                }
+              } else {
+                map.set(s.jira_sprint_id, {
+                  id: s.jira_sprint_id,
+                  name: s.sprint_name,
+                  start: (s.start_date ?? "").slice(0, 10),
+                  end: (s.end_date ?? "").slice(0, 10),
+                  state: s.state,
+                  projectKeys: s.project_key ? [s.project_key] : []
+                });
+              }
+              return map;
+            }, new Map<number, {
+              id: number;
+              name: string;
+              start: string;
+              end: string;
+              state: string;
+              projectKeys: string[];
+            }>())
+            .values()
+        )
+      : [];
+
+    return NextResponse.json({ projects, vendors, resources, sprints });
   } catch (error) {
     const message = error instanceof Error ? error.message : "Unknown error";
     return NextResponse.json({ error: `Failed to load filters: ${message}` }, { status: 502 });

@@ -1,6 +1,5 @@
 import {
   fetchLeaveCalendar,
-  fetchQmetryByUsers,
   fetchTeamActivity,
   fetchUsers,
   fetchVendorDevelopers,
@@ -48,7 +47,7 @@ function matchesProject(member: UserMember | undefined, projectKeys: string[]): 
 }
 
 export async function buildReport(filters: ReportFilters): Promise<ReportResponse> {
-  const { start, end, projectKeys, sprintIds, emails, vendors, includeQmetry } = filters;
+  const { start, end, projectKeys, sprintIds, emails, vendors } = filters;
   const warnings: string[] = [];
 
   const vendorParams = {
@@ -124,6 +123,7 @@ export async function buildReport(filters: ReportFilters): Promise<ReportRespons
     rows.push({
       email,
       resourceName,
+      gitlabUsername: member?.gitlab_username ?? activity?.gitlab_username ?? null,
       project: memberProject(member),
       sprintNumber,
       vendor: member?.company_name ?? null,
@@ -154,20 +154,6 @@ export async function buildReport(filters: ReportFilters): Promise<ReportRespons
   }
 
   rows.sort((a, b) => a.resourceName.localeCompare(b.resourceName));
-
-  if (includeQmetry) {
-    try {
-      const qmetry = await fetchQmetryByUsers(
-        rows.map((r) => r.email),
-        { start, end }
-      );
-      if (Object.keys(qmetry.data).length === 0) {
-        warnings.push("QMetry cache returned no data for the selected resources/window.");
-      }
-    } catch {
-      warnings.push("QMetry cache request failed; QA columns fall back to vendor-qa only.");
-    }
-  }
 
   if (rows.length === 0) {
     warnings.push("No resources matched the selected filters.");

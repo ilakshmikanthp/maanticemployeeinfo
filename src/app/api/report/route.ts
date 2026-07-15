@@ -36,8 +36,7 @@ export async function POST(request: Request): Promise<NextResponse> {
     projectKeys: toStringArray(body.projectKeys),
     sprintIds: toStringArray(body.sprintIds),
     emails: toStringArray(body.emails),
-    vendors: toStringArray(body.vendors),
-    includeQmetry: Boolean(body.includeQmetry)
+    vendors: toStringArray(body.vendors)
   };
 
   try {

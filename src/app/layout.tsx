@@ -1,10 +1,15 @@
 import type { Metadata } from "next";
 
+import { LoadingProvider } from "@/components/LoadingProvider";
+
 import "./globals.css";
 
 export const metadata: Metadata = {
   title: "Maantic Employee Status Report",
-  description: "Vendor employee sprint status dashboard"
+  description: "Vendor employee sprint status dashboard",
+  icons: {
+    icon: "/favicon.png"
+  }
 };
 
 export default function RootLayout({
@@ -14,7 +19,9 @@ export default function RootLayout({
 }): React.JSX.Element {
   return (
     <html lang="en">
-      <body>{children}</body>
+      <body>
+        <LoadingProvider>{children}</LoadingProvider>
+      </body>
     </html>
   );
 }

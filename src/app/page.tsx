@@ -5,12 +5,15 @@ import { useState } from "react";
 import { ExportBar } from "@/components/ExportBar";
 import { FilterForm } from "@/components/FilterForm";
 import { InsightsPanel } from "@/components/InsightsPanel";
-import { ReportTable } from "@/components/ReportTable";
+import { useLoading } from "@/components/LoadingProvider";
+import { ReportViews } from "@/components/ReportViews";
 import type { ReportFilters, ReportResponse } from "@/lib/types";
 import type { InsightResult } from "@/services/aiInsights";
 
 export default function HomePage(): React.JSX.Element {
+  const { apiFetch } = useLoading();
   const [report, setReport] = useState<ReportResponse | null>(null);
+  const [appliedFilters, setAppliedFilters] = useState<ReportFilters | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [insights, setInsights] = useState<InsightResult | null>(null);
@@ -20,8 +23,9 @@ export default function HomePage(): React.JSX.Element {
     setLoading(true);
     setError(null);
     setInsights(null);
+    setAppliedFilters(filters);
     try {
-      const res = await fetch("/api/report", {
+      const res = await apiFetch("/api/report", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(filters)
@@ -45,7 +49,7 @@ export default function HomePage(): React.JSX.Element {
     }
     setInsightsLoading(true);
     try {
-      const res = await fetch("/api/insights", {
+      const res = await apiFetch("/api/insights", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ rows: report.rows })
@@ -70,8 +74,12 @@ export default function HomePage(): React.JSX.Element {
   return (
     <main className="app-shell">
       <header className="app-header">
-        <h1>Maantic Employee Status Report</h1>
-        <p>Vendor sprint status across JIRA, GitLab activity, QA, and leave.</p>
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img className="app-logo" src="/maantic-logo.svg" alt="Maantic" />
+        <div>
+          <h1>Maantic Employee Status Report</h1>
+          <p>Vendor sprint status across JIRA, GitLab activity, QA, and leave.</p>
+        </div>
       </header>
 
       <FilterForm onSubmit={generateReport} loading={loading} />
@@ -103,12 +111,17 @@ export default function HomePage(): React.JSX.Element {
           {insights && <InsightsPanel insights={insights} />}
 
           {report.rows.length > 0 ? (
-            <ReportTable rows={report.rows} />
+            <ReportViews rows={report.rows} filters={appliedFilters} />
           ) : (
             <div className="banner warn">No resources matched the selected filters.</div>
           )}
         </>
       )}
+
+      <footer className="app-footer">
+        © {new Date().getFullYear()} lpithani. Designed &amp; developed by Lakshmikanth
+        Pithani. All rights reserved.
+      </footer>
     </main>
   );
 }

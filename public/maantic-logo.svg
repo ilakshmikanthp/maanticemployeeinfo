@@ -1,0 +1,11 @@
+<svg width="360" height="110" viewBox="0 0 360 110" fill="none" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="maantic">
+  <g fill="#37b3ab">
+    <!-- ascending dots -->
+    <circle cx="300" cy="30" r="5" />
+    <circle cx="318" cy="22" r="6.5" />
+    <circle cx="338" cy="12" r="8" />
+  </g>
+  <text x="0" y="86" font-family="'Segoe UI', Arial, Helvetica, sans-serif" font-size="82" font-weight="800" letter-spacing="-2" fill="#37b3ab">maantic</text>
+  <!-- dashed baseline accent -->
+  <line x1="92" y1="30" x2="92" y2="92" stroke="#37b3ab" stroke-width="3" stroke-dasharray="6 6" />
+</svg>
